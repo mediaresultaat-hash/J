@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Begroting – De Dementie Short Film</title>
+  <style>
+    :root { --gfm-green:#02a95c; --gfm-light-green:#e9f7ef; --gfm-gray:#f7f8f9; --gfm-dark:#333; }
+    body { font-family: 'Helvetica Neue', Arial, sans-serif; background: var(--gfm-gray); color: var(--gfm-dark); margin: 0; }
+    header { background: var(--gfm-green); color: white; text-align: center; padding: 1.5rem; font-size: 1.8rem; font-weight: 600; border-bottom: 4px solid #01914f; }
+    main { max-width: 700px; margin: 2rem auto; background: white; padding: 2rem; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+    input { font-size: 1rem; padding: 0.5rem; border-radius: 8px; border: 1px solid #ccc; width: 100%; box-sizing: border-box; }
+    button { background: var(--gfm-green); color: white; border: none; padding: 0.6rem 1rem; border-radius: 8px; cursor: pointer; font-weight: 600; transition: background 0.2s; }
+    button:hover { background: #01914f; }
+    .flex { display: flex; gap: 0.5rem; margin-top: 1rem; }
+    .flex input { flex: 1; }
+    .outcome-list { margin-top: 1.5rem; border-top: 1px solid #eee; padding-top: 1rem; }
+    .outcome-item { display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 0; border-bottom: 1px solid #f0f0f0; flex-wrap: wrap; }
+    .outcome-item .name { font-weight: 500; }
+    .outcome-item .amount { font-weight: 600; }
+    .outcome-item .date { color: #888; font-size: 0.85rem; }
+    .delete-btn { background: #ff4b4b; border: none; color: white; border-radius: 6px; padding: 0.3rem 0.6rem; margin-left: 0.5rem; cursor: pointer; }
+    .delete-btn:hover { background: #d93737; }
+    .totals { margin-top: 2rem; border-top: 2px solid var(--gfm-light-green); padding-top: 1rem; font-size: 1.1rem; }
+    .progress-bar { width: 100%; background: #eee; border-radius: 12px; overflow: hidden; height: 20px; margin-top: 0.5rem; }
+    .progress { height: 100%; background: var(--gfm-green); width: 0%; transition: width 0.3s ease; }
+    .remaining { color: var(--gfm-green); font-weight: bold; font-size: 1.2rem; margin-top: 0.5rem; }
+  </style>
+</head>
+<body>
+  <header>💚 Begroting – De Dementie Short Film</header>
+  <main>
+    <label>Opgehaald bedrag (€):</label>
+    <input type="number" id="raised" placeholder="Bijv. 2500">
+
+    <div class="flex">
+      <input type="text" id="expense-name" placeholder="Omschrijving uitgave">
+      <input type="number" id="expense-amount" placeholder="Bedrag (€)">
+      <button id="add-expense">+ Voeg toe</button>
+    </div>
+
+    <div class="outcome-list" id="expenses"></div>
+
+    <div class="totals">
+      <p>Totaal uitgegeven: €<span id="total-spent">0.00</span></p>
+      <div class="progress-bar"><div class="progress" id="progress"></div></div>
+      <p class="remaining">Resterend: €<span id="remaining">0.00</span></p>
+    </div>
+  </main>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbzQgErk8dKN5Rs2MhH_PG-tr4iShvzyO1ttYi-iyEOIx-HKuLb_be5Cgvp2Ac_0C_bP/exec";
+
+    const raisedInput = document.getElementById('raised');
+    const nameInput = document.getElementById('expense-name');
+    const amountInput = document.getElementById('expense-amount');
+    const addBtn = document.getElementById('add-expense');
+    const expensesDiv = document.getElementById('expenses');
+    const totalSpentEl = document.getElementById('total-spent');
+    const remainingEl = document.getElementById('remaining');
+    const progressBar = document.getElementById('progress');
+
+    let expenses = [];
+    let raised = 0;
+
+    async function loadExpenses() {
+      const res = await fetch(API_URL);
+      const data = await res.json();
+      expenses = data.expenses || [];
+      raised = data.raised || 0;
+      raisedInput.value = raised;
+      renderExpenses();
+    }
+
+    addBtn.addEventListener('click', async () => {
+      const name = nameInput.value.trim();
+      const amountRaw = (amountInput.value || '').replace(',', '.');
+      const amount = parseFloat(amountRaw);
+      if (!name || isNaN(amount) || amount <= 0) {
+        alert('Vul een geldige naam + bedrag in.');
+        return;
+      }
+      const body = new URLSearchParams({ type: 'add', name, amount: String(amount) });
+      await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body
+      });
+      nameInput.value = '';
+      amountInput.value = '';
+      await loadExpenses();
+    });
+
+    raisedInput.addEventListener('change', async () => {
+      const newRaised = parseFloat(raisedInput.value) || 0;
+      const body = new URLSearchParams({ type: 'raised', raised: String(newRaised) });
+      await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body
+      });
+      raised = newRaised;
+      renderExpenses();
+    });
+
+    async function deleteExpense(id) {
+      if (!confirm('Weet je zeker dat je deze uitgave wilt verwijderen?')) return;
+      const body = new URLSearchParams({ type: 'delete', id });
+      await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body
+      });
+      await loadExpenses();
+    }
+
+    function renderExpenses() {
+      expensesDiv.innerHTML = '';
+      let total = 0;
+      for (const exp of expenses) {
+        total += Number(exp.amount);
+        const div = document.createElement('div');
+        div.className = 'outcome-item';
+        div.innerHTML = `
+          <span class="name">${exp.name}</span>
+          <span class="amount">€${Number(exp.amount).toFixed(2)}</span>
+          <span class="date">${new Date(exp.date).toLocaleDateString('nl-NL')}</span>
+          <button class="delete-btn" onclick="deleteExpense('${exp.id}')">x</button>
+        `;
+        expensesDiv.appendChild(div);
+      }
+      totalSpentEl.textContent = total.toFixed(2);
+      const remaining = raised - total;
+      remainingEl.textContent = remaining.toFixed(2);
+      const prog = raised > 0 ? Math.min((total / raised) * 100, 100) : 0;
+      progressBar.style.width = prog + '%';
+      progressBar.style.backgroundColor = remaining < 0 ? '#ff4b4b' : '#02a95c';
+    }
+
+    loadExpenses();
+  </script>
+</body>
+</html>
